@@ -1,0 +1,40 @@
+{
+  "grnNumber": "CI4000020234",
+  "poNumber": "CI4PO05788",
+  "grnDate": "2026-03-24",
+  "invoiceNumber": "IN25MH2504251",
+  "items": [
+    {
+      "itemCode": "11423",
+      "sku": "11423",
+      "description": "VEG MOMO 10 PCS",
+      "expectedQuantity": 100,
+      "receivedQuantity": 100,
+      "unitPrice": 150,
+      "taxableValue": 15000,
+      "totalAmount": 15750
+    },
+    {
+      "itemCode": "18003",
+      "sku": "18003",
+      "description": "CHICKEN MOMO 10 PCS",
+      "expectedQuantity": 120,
+      "receivedQuantity": 30,
+      "unitPrice": 185,
+      "taxableValue": 5550,
+      "totalAmount": 5827.5
+    },
+    {
+      "itemCode": "18004",
+      "sku": "18004",
+      "description": "CHICKEN SALAMI 200G",
+      "expectedQuantity": 540,
+      "receivedQuantity": 30,
+      "unitPrice": 235,
+      "taxableValue": 7050,
+      "totalAmount": 7402.5
+    }
+  ],
+  "totalReceivedQty": 160,
+  "grandTotal": 28980
+}

@@ -1,0 +1,46 @@
+{
+  "invoiceNumber": "IN25MH2504251",
+  "poNumber": "CI4PO05788",
+  "invoiceDate": "2026-03-24",
+  "vendorName": "M/s AFP",
+  "vendorGSTIN": "27AABCU9603R1ZM",
+  "items": [
+    {
+      "itemCode": "11423",
+      "sku": "11423",
+      "description": "VEG MOMO 10 PCS",
+      "quantity": 100,
+      "unitPrice": 150,
+      "taxableValue": 15000,
+      "cgstAmount": 375,
+      "sgstAmount": 375,
+      "totalAmount": 15750
+    },
+    {
+      "itemCode": "18003",
+      "sku": "18003",
+      "description": "CHICKEN MOMO 10 PCS",
+      "quantity": 120,
+      "unitPrice": 185,
+      "taxableValue": 22200,
+      "cgstAmount": 555,
+      "sgstAmount": 555,
+      "totalAmount": 23310
+    },
+    {
+      "itemCode": "18004",
+      "sku": "18004",
+      "description": "CHICKEN SALAMI 200G",
+      "quantity": 540,
+      "unitPrice": 235,
+      "taxableValue": 126900,
+      "cgstAmount": 3172.5,
+      "sgstAmount": 3172.5,
+      "totalAmount": 133245
+    }
+  ],
+  "totalQuantity": 760,
+  "totalTaxableValue": 164100,
+  "totalGST": 8205,
+  "grandTotal": 172305
+}

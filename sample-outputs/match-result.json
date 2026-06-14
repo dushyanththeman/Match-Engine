@@ -1,0 +1,76 @@
+{
+  "_id": "507f1f77bcf86cd799439011",
+  "poNumber": "CI4PO05788",
+  "status": "partially_matched",
+  "po": {
+    "_id": "507f1f77bcf86cd799439012",
+    "poNumber": "CI4PO05788",
+    "poDate": "2026-03-17T00:00:00.000Z",
+    "vendorName": "M/s AFP",
+    "vendorGSTIN": "27AABCU9603R1ZM",
+    "buyerGSTIN": "27AADCC5516R1ZV"
+  },
+  "grns": [
+    {
+      "_id": "507f1f77bcf86cd799439013",
+      "grnNumber": "CI4000020234",
+      "poNumber": "CI4PO05788"
+    }
+  ],
+  "invoices": [
+    {
+      "_id": "507f1f77bcf86cd799439014",
+      "invoiceNumber": "IN25MH2504251",
+      "poNumber": "CI4PO05788"
+    }
+  ],
+  "itemMatches": [
+    {
+      "itemCode": "11423",
+      "sku": "11423",
+      "description": "VEG MOMO 10 PCS",
+      "poQty": 100,
+      "totalGrnQty": 100,
+      "totalInvoiceQty": 100,
+      "status": "matched",
+      "discrepancies": []
+    },
+    {
+      "itemCode": "18003",
+      "sku": "18003",
+      "description": "CHICKEN MOMO 10 PCS",
+      "poQty": 120,
+      "totalGrnQty": 30,
+      "totalInvoiceQty": 120,
+      "status": "partial",
+      "discrepancies": [
+        "invoice_qty_exceeds_grn_qty"
+      ]
+    },
+    {
+      "itemCode": "18004",
+      "sku": "18004",
+      "description": "CHICKEN SALAMI 200G",
+      "poQty": 540,
+      "totalGrnQty": 30,
+      "totalInvoiceQty": 540,
+      "status": "partial",
+      "discrepancies": [
+        "invoice_qty_exceeds_grn_qty"
+      ]
+    }
+  ],
+  "discrepancies": [
+    "invoice_qty_exceeds_grn_qty"
+  ],
+  "summary": {
+    "totalPOItems": 3,
+    "matchedItems": 1,
+    "mismatchedItems": 0,
+    "missingInGRN": 0,
+    "missingInInvoice": 0
+  },
+  "lastUpdated": "2026-03-24T12:00:00.000Z",
+  "createdAt": "2026-03-24T12:00:00.000Z",
+  "updatedAt": "2026-03-24T12:00:00.000Z"
+}

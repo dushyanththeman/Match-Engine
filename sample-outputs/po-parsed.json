@@ -1,0 +1,60 @@
+{
+  "poNumber": "CI4PO05788",
+  "poDate": "2026-03-17",
+  "vendorName": "M/s AFP",
+  "vendorGSTIN": "27AABCU9603R1ZM",
+  "buyerGSTIN": "27AADCC5516R1ZV",
+  "paymentTerms": "30 Days",
+  "expectedDeliveryDate": "2026-03-25",
+  "items": [
+    {
+      "itemCode": "11423",
+      "sku": "11423",
+      "description": "VEG MOMO 10 PCS",
+      "hsn": "19059000",
+      "quantity": 100,
+      "mrp": 180,
+      "unitPrice": 150,
+      "taxableValue": 15000,
+      "cgstRate": 2.5,
+      "cgstAmount": 375,
+      "sgstRate": 2.5,
+      "sgstAmount": 375,
+      "totalAmount": 15750
+    },
+    {
+      "itemCode": "18003",
+      "sku": "18003",
+      "description": "CHICKEN MOMO 10 PCS",
+      "hsn": "19059000",
+      "quantity": 120,
+      "mrp": 220,
+      "unitPrice": 185,
+      "taxableValue": 22200,
+      "cgstRate": 2.5,
+      "cgstAmount": 555,
+      "sgstRate": 2.5,
+      "sgstAmount": 555,
+      "totalAmount": 23310
+    },
+    {
+      "itemCode": "18004",
+      "sku": "18004",
+      "description": "CHICKEN SALAMI 200G",
+      "hsn": "16010000",
+      "quantity": 540,
+      "mrp": 280,
+      "unitPrice": 235,
+      "taxableValue": 126900,
+      "cgstRate": 2.5,
+      "cgstAmount": 3172.5,
+      "sgstRate": 2.5,
+      "sgstAmount": 3172.5,
+      "totalAmount": 133245
+    }
+  ],
+  "totalQuantity": 760,
+  "totalTaxableValue": 164100,
+  "totalGST": 8205,
+  "grandTotal": 172305
+}
