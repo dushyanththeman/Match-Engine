@@ -7,6 +7,7 @@ import documentRoutes from './routes/documents';
 import matchRoutes from './routes/match';
 import swaggerUi from 'swagger-ui-express';
 import { swaggerSpec } from './swagger';
+import path from 'path';
 
 const app: Application = express();
 
@@ -28,8 +29,20 @@ app.get('/api/health', (req, res) => {
 app.use('/api/documents', documentRoutes);
 app.use('/api/match', matchRoutes);
 
+// Swagger JSON endpoint for Postman import
+app.get('/api/docs/swagger.json', (req, res) => {
+  res.setHeader('Content-Type', 'application/json');
+  res.send(swaggerSpec);
+});
+
 // Swagger documentation
 app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+
+// Serve sample output JSON files
+app.use(
+  '/api/sample-outputs',
+  express.static(path.join(__dirname, '../../sample-outputs'))
+);
 
 // 404 handler
 app.use(notFoundHandler);

@@ -1,265 +1,431 @@
-# MatchIQ - Three-Way Match Engine
+# MatchIQ — Three-Way Match Engine
 
-A production-quality backend service with a polished frontend dashboard for performing three-way matching between Purchase Orders (PO), Goods Receipt Notes (GRN), and Invoices using AI-powered document parsing.
+A backend service with a React dashboard for automating three-way matching 
+between Purchase Orders (PO), Goods Receipt Notes (GRN), and Invoices using 
+AI-powered document parsing.
 
-## Overview
+## What It Does
 
-MatchIQ enables organizations to automate the verification process by comparing PO, GRN, and Invoice data at the item level, identifying discrepancies such as quantity mismatches, missing documents, and billing errors.
+In procurement workflows, a three-way match verifies that what was ordered 
+(PO), what was received (GRN), and what was billed (Invoice) all agree before 
+a payment is approved. MatchIQ automates this by:
+
+- Accepting PDF uploads of PO, GRN, and Invoice documents
+- Extracting structured line-item data using Gemini AI
+- Storing parsed documents in MongoDB linked by PO number
+- Running item-level matching with configurable validation rules
+- Returning a detailed match result with discrepancies and status
+
+---
 
 ## Tech Stack
 
-- **Backend:** Node.js + Express + TypeScript
-- **Database:** MongoDB with Mongoose
-- **AI Parsing:** Provider-abstracted (Gemini 1.5 Flash OR Groq llama-3.3-70b-versatile)
-- **File Upload:** Multer (PDF/image support)
-- **PDF Parsing:** pdf-parse
-- **Frontend:** React + TypeScript + Vite + Tailwind CSS
-- **API Docs:** Swagger/OpenAPI via swagger-jsdoc + swagger-ui-express
+| Layer | Technology |
+|---|---|
+| Backend | Node.js + Express + TypeScript |
+| Database | MongoDB with Mongoose |
+| AI Parsing | Gemini 1.5 Flash (Groq llama-3.3-70b as fallback) |
+| File Upload | Multer |
+| PDF Extraction | pdf-parse |
+| Frontend | React + TypeScript + Vite + Tailwind CSS |
+| API Docs | Swagger/OpenAPI (swagger-jsdoc + swagger-ui-express) |
+
+---
 
 ## Approach
 
-MatchIQ uses a provider-abstracted AI parsing system that allows switching between different AI providers (Gemini or Groq) without changing code. Documents are uploaded via a REST API, parsed using AI to extract structured data, stored in MongoDB, and automatically trigger three-way matching logic. The matching is performed at the item level using a composite key strategy, and results are upserted to allow for out-of-order document uploads.
+### Document Parsing Flow
+PDF Upload → Multer (temp storage) → pdf-parse (text extraction)
 
-### Key Features
+→ AI Provider (structured JSON) → MongoDB (storage)
 
-- **Provider-Agnostic AI:** Switch between Gemini and Groq via environment variable
-- **Out-of-Order Handling:** Documents can be uploaded in any order; matching is triggered on each upload
-- **Item-Level Matching:** Detailed comparison at SKU/item level with discrepancy tracking
-- **Real-Time Status:** Immediate feedback on match status and issues
-- **RESTful API:** Clean API design with Swagger documentation
-- **Modern Frontend:** Professional React dashboard with Tailwind CSS
+→ matchService.runMatch() → MatchResult upsert
 
-## Switching AI Provider
+1. User uploads a PDF with a `documentType` field (po / grn / invoice)
+2. `pdf-parse` extracts raw text from the PDF
+3. Raw text is sent to the AI provider with a document-type-specific prompt
+4. The AI returns structured JSON (poNumber, items[], quantities, dates, etc.)
+5. Parsed data is saved to the appropriate MongoDB collection
+6. The matching engine runs immediately for the linked `poNumber`
+7. A `MatchResult` document is upserted with the latest match state
 
-MatchIQ supports two AI providers for document parsing. Switching is as simple as changing an environment variable:
+### AI Provider Abstraction
 
-### Using Gemini (Default)
-```bash
-# backend/.env
-AI_PROVIDER=gemini
-GEMINI_API_KEY=your_gemini_api_key_here
+Both Gemini and Groq implement the same `AIProvider` interface:
+
+```typescript
+interface AIProvider {
+  extractStructuredData(
+    rawText: string, 
+    documentType: 'po' | 'grn' | 'invoice'
+  ): Promise<any>;
+}
 ```
 
-### Using Groq
-```bash
-# backend/.env
-AI_PROVIDER=groq
-GROQ_API_KEY=your_groq_api_key_here
-```
+Switching providers requires only a single environment variable change — 
+zero code changes. Gemini 1.5 Flash is the default due to its large context 
+window (1M tokens), which handles long multi-page PO documents reliably.
+Groq is available as an alternative for environments where Gemini is 
+unavailable, with automatic text truncation to stay within free tier limits.
 
-Both providers implement the same `AIProvider` interface and return identical JSON schemas, ensuring seamless switching.
+---
 
 ## Data Model
 
 ### Collections
 
-#### PurchaseOrder
-Stores purchase order data with line items, taxes, and totals. Linked to GRNs and Invoices via `poNumber`.
+**PurchaseOrder**
+poNumber (unique), poDate, vendorName, vendorGSTIN, buyerGSTIN,
 
-#### GRN (Goods Receipt Note)
-Stores goods receipt data with expected vs. received quantities. Linked to PO via `poNumber`.
+paymentTerms, expectedDeliveryDate,
 
-#### Invoice
-Stores invoice data with billing details and line items. Linked to PO via `poNumber`.
+items[]: { itemCode, sku, description, hsn, quantity, mrp,
 
-#### MatchResult
-Stores the result of three-way matching with item-level details, discrepancies, and summary statistics. Linked to PO, GRNs, and Invoices via ObjectId references.
+unitPrice, taxableValue, cgstRate, cgstAmount,
+
+sgstRate, sgstAmount, totalAmount }
+
+totalQuantity, totalTaxableValue, totalGST, grandTotal
+
+**GRN**
+grnNumber (unique), poNumber, grnDate, invoiceNumber,
+
+items[]: { itemCode, sku, description,
+
+expectedQuantity, receivedQuantity,
+
+unitPrice, taxableValue, totalAmount }
+
+totalReceivedQty, grandTotal
+
+**Invoice**
+invoiceNumber (unique), poNumber, invoiceDate, vendorName, vendorGSTIN,
+
+items[]: { itemCode, sku, description, quantity,
+
+unitPrice, taxableValue, cgstAmount,
+
+sgstAmount, totalAmount }
+
+totalQuantity, totalTaxableValue, totalGST, grandTotal
+
+**MatchResult**
+poNumber (unique), status, po (ref), grns (ref[]), invoices (ref[]),
+
+itemMatches[]: { itemCode, sku, description, poQty, totalGrnQty,
+
+totalInvoiceQty, status, discrepancies[] }
+
+discrepancies[], summary: { totalPOItems, matchedItems,
+
+mismatchedItems, missingInGRN,
+
+missingInInvoice }
+
+lastUpdated
 
 ### Relationships
-- PO, GRN, and Invoice are linked via `poNumber` field
-- MatchResult references the actual document ObjectIds
-- Multiple GRNs and Invoices can be linked to a single PO
+PurchaseOrder ──┐
+
+├── linked via poNumber ──→ MatchResult
+
+GRN ────────────┤                          (references ObjectIds)
+
+│
+
+Invoice ────────┘
+
+---
 
 ## Item Matching Key
 
-Items are matched using a **composite key strategy**:
+Items are matched using a **3-tier strategy**, chosen because real-world 
+procurement documents frequently use inconsistent codes across systems:
 
-1. **Primary Key:** Normalized `itemCode` (SKU code) trimmed to lowercase
-   - Example: "11423" → "11423", "SKU-123" → "sku-123"
+**Tier 1 — Numeric SKU exact match (primary)**
+If both items have a numeric-only `itemCode` (e.g. `11423`, `18003`), 
+match directly on that value. This is the most reliable key as numeric 
+SKUs are consistent across PO and GRN documents.
 
-2. **Fallback Key:** Normalized `description` (first 40 characters, lowercase, trimmed)
-   - Used when `itemCode` is absent or invalid
+**Tier 2 — Normalized description match (fallback)**
+Descriptions are normalized by:
+- Stripping brand prefixes (`PSM`, `Meatigo`, `RTC`, `Everyday`, `Frozen`)
+- Removing weight/unit suffixes (`g`, `kg`, `pcs`, `pieces`)
+- Removing percentage annotations like `(5%)`
+- Lowercasing and collapsing whitespace
 
-This strategy was chosen because SKU codes appear consistently across PO, GRN, and Invoice documents in the sample data (e.g., SKU 11423, 18003, etc.), providing a reliable matching mechanism. The description fallback ensures robustness when SKU codes are missing.
+If normalized descriptions match, the items are considered the same product.
+
+**Tier 3 — GRN SKU as canonical anchor**
+GRN numeric SKUs are treated as the most reliable canonical identifier. 
+When a GRN item matches a PO item via description (Tier 2), the GRN's 
+numeric SKU becomes the canonical key for that product across all three 
+documents.
+
+**Why this matters:** Invoice documents in this domain use vendor-internal 
+item codes that do not correspond to the buyer's numeric SKU system. 
+Truncated slug codes (e.g. `psm_frozen_chicken_s`) collide across multiple 
+distinct products, causing false quantity aggregation. The 3-tier approach 
+correctly resolves these collisions by anchoring on GRN numeric SKUs and 
+normalized descriptions.
+
+---
 
 ## Matching Logic
 
-The three-way matching logic (`matchService.ts`) evaluates the following rules:
+Implemented in `backend/src/services/matchService.ts`.
 
-### Quantity Rules (Per Item)
-1. **GRN quantity exceeds PO quantity:** Sum of receivedQty across all GRNs > PO qty
-2. **Invoice quantity exceeds PO quantity:** Sum of invoice qty across all Invoices > PO qty  
-3. **Invoice quantity exceeds GRN quantity:** Sum of invoice qty > sum of received qty
+### Validation Rules (per item)
 
-### Global Rules
-4. **Invoice date after PO date:** Any invoice's invoiceDate > PO's poDate
-5. **Item missing in PO:** Item in GRN or Invoice not found in PO
-6. **Duplicate PO:** If a second PO with same poNumber is uploaded
+| Rule | Condition | Discrepancy Code |
+|---|---|---|
+| GRN over-receipt | GRN qty > PO qty | `grn_qty_exceeds_po_qty` |
+| Invoice overbilling | Invoice qty > PO qty | `invoice_qty_exceeds_po_qty` |
+| Invoice exceeds receipt | Invoice qty > GRN qty | `invoice_qty_exceeds_grn_qty` |
+| Late invoice | Invoice date > PO date | `invoice_date_after_po_date` |
+| Unknown item | Item in GRN/Invoice not in PO | `item_missing_in_po` |
+| Duplicate PO | Second PO with same poNumber | `duplicate_po` |
 
-### Status Determination
-- **matched:** All items match exactly across all 3 documents
-- **partially_matched:** Some items match, some have issues
-- **mismatch:** Critical rule violations or item-level mismatches
-- **insufficient_documents:** PO missing, or no GRN and no Invoice
+### Status Logic
+insufficient_documents → PO missing, or no GRN and no Invoice
 
-### Process
-1. Load PO, all GRNs, and all Invoices for a given `poNumber`
-2. Aggregate quantities by item key across all documents
-3. Evaluate each matching rule
-4. Calculate item-level status and discrepancies
-5. Determine overall match status
-6. Upsert MatchResult document
+matched               → All items match, no rule violations
 
-## Out-of-Order Upload
+partially_matched     → Some items present but missing in GRN or Invoice
 
-Documents are stored independently on upload without requiring all three document types to be present. The matching system handles this gracefully:
+mismatch             → Any rule violation or critical discrepancy
 
-1. **Document Upload:** Any document (PO, GRN, or Invoice) can be uploaded first
-2. **Match Trigger:** `matchService.runMatch()` is called after every upload for the linked `poNumber`
-3. **Insufficient Documents:** If PO is missing, status becomes `insufficient_documents`
-4. **Auto-Update:** When the missing PO eventually arrives, the system re-triggers and recalculates
-5. **Upsert Strategy:** MatchResult is always an upsert (findOneAndUpdate with upsert:true on poNumber)
+### Execution Flow
+runMatch(poNumber)
 
-This approach ensures:
-- No strict upload order requirements
-- Immediate feedback on document processing
-- Automatic resolution when missing documents arrive
-- Idempotent operations (re-uploading same document is safe)
+├── Load PO + all GRNs + all Invoices from MongoDB
+
+├── Build canonical item map from PO (Tier 1: numeric SKU, Tier 2: desc)
+
+├── Aggregate GRN receivedQty per item key
+
+├── Aggregate Invoice qty per item key
+
+├── Evaluate all 6 rules per item
+
+├── Calculate summary statistics
+
+├── Determine overall status
+
+└── Upsert MatchResult (findOneAndUpdate, upsert: true)
+
+---
+
+## Out-of-Order Upload Handling
+
+Documents are stored independently — no document type needs to be uploaded 
+first. `runMatch()` is called after every upload regardless of document type.
+
+| Scenario | Behavior |
+|---|---|
+| Only PO uploaded | `insufficient_documents` |
+| GRN before PO | Saved to MongoDB; when PO arrives, match recalculates |
+| Invoice before GRN | Saved; match runs with available documents |
+| All 3 present | Full three-way match evaluates all rules |
+
+The `MatchResult` collection uses `upsert: true` on `poNumber`, so the 
+result is continuously recalculated and overwritten — never stale.
+
+---
 
 ## Assumptions
 
-- One PO per `poNumber` (duplicate PO uploads trigger discrepancy flagging)
-- Multiple GRNs and Invoices per PO are supported
-- Partial receipts in GRN (Recv Qty < Exp Qty) are stored as received; matching uses received quantity
-- PDF text extraction is sufficient for structured table data (vision-based parsing not used)
-- AI providers return valid JSON (with error handling for parse failures)
-- Documents have consistent SKU/itemCode fields across all types
+- One PO per `poNumber`; duplicate PO uploads flag `duplicate_po`
+- Multiple GRNs and Invoices per PO are fully supported
+- GRN partial receipts (Recv Qty < Exp Qty) are valid; matching uses 
+  received quantity, not expected
+- Invoice `itemCode` fields may be null or contain vendor-internal codes 
+  that don't match buyer SKU numbers — the 3-tier matching handles this
+- PDF documents are text-based (not scanned images); pdf-parse extracts 
+  text before sending to AI
+- The `invoice_date_after_po_date` rule is a legitimate business flag, 
+  not a system error — invoices should not predate the order they bill for
+
+---
 
 ## Tradeoffs
 
-### Sync vs Async Matching
-- **Choice:** Synchronous matching on upload
-- **Reason:** Simpler implementation for this scope, immediate feedback
-- **Tradeoff:** Not suitable for high-volume scenarios where queue-based processing would be better
+**Synchronous matching on upload**
+Chosen for simplicity and immediate feedback. A production system at scale 
+would use a job queue (BullMQ/SQS) for async processing with retry logic.
 
-### PDF Text vs Vision Parsing  
-- **Choice:** Extract text with pdf-parse, send to AI as text
-- **Reason:** Cheaper, faster, more reliable for structured tables
-- **Tradeoff:** May not handle handwritten content or complex layouts as well
+**PDF text extraction before AI**
+Sending extracted text rather than raw PDFs to the AI is cheaper, faster, 
+and more reliable for structured table documents. The tradeoff is that 
+scanned/image-based PDFs would return empty text and fail gracefully with 
+a clear error message.
 
-### File Storage
-- **Choice:** Temporary local storage, deleted after processing
-- **Reason:** Simple for demo/development
-- **Tradeoff:** Not suitable for production; should use cloud storage (S3, etc.)
+**Temporary file storage**
+Uploaded files are deleted after processing. A production system would 
+persist originals in cloud storage (S3/GCS) for audit trails and 
+reprocessing.
 
-### Composite Key Strategy
-- **Choice:** SKU code primary, description fallback
-- **Reason:** SKU codes are consistent in sample data, provides reliable matching
-- **Tradeoff:** May fail if SKU codes are inconsistent or missing across documents
+**Description normalization is heuristic**
+The brand prefix strip list (`PSM`, `Meatigo`, `RTC`, etc.) is derived 
+from the sample data. A production system would use a product master 
+catalog as the canonical source of truth rather than cross-document 
+description matching.
 
-## What I'd Improve
+**Single-provider fallback chain**
+The fallback from Gemini to Groq handles API outages gracefully, but 
+the two providers may return slightly different parsed values for 
+ambiguous fields. A production system would validate and normalize 
+AI output against a strict schema with confidence scores.
 
-For a production deployment, I would add:
+---
 
-1. **Job Queue (BullMQ):** Async parsing at scale with retry logic and dead letter queues
-2. **File Validation & Virus Scanning:** Security scanning before processing
-3. **User Authentication:** Multi-tenant support with role-based access control
-4. **Webhook Notifications:** Alert stakeholders on match status changes
-5. **Cloud Storage:** S3/GCS integration for file persistence and backup
-6. **Audit Logging:** Track all document operations and match changes
-7. **Advanced Matching Rules:** Configurable rules engine for business-specific logic
-8. **Export/Reporting:** PDF exports, scheduled reports, analytics dashboard
-9. **Vision-Based OCR:** Handle scanned documents and handwritten content
-10. **Caching:** Redis cache for frequent match lookups
+## What I'd Improve With More Time
 
-## API Documentation
+1. **Job queue (BullMQ)** — async parsing with retry, dead letter queues, 
+   and progress tracking for large document batches
+2. **Product master catalog** — replace heuristic description matching 
+   with a canonical SKU database for deterministic item resolution
+3. **Vision-based parsing** — handle scanned PDFs and handwritten documents 
+   using Gemini's native vision API instead of pdf-parse text extraction
+4. **User authentication** — multi-tenant support with JWT auth and 
+   role-based access (approver, viewer, admin)
+5. **Webhook notifications** — alert stakeholders when match status changes 
+   or discrepancies are detected
+6. **Cloud file storage** — S3/GCS for original document persistence and 
+   audit trail
+7. **Audit logging** — immutable log of every document operation and 
+   match recalculation
+8. **Configurable rules engine** — allow business users to define custom 
+   matching tolerance thresholds (e.g. allow ±2% quantity variance)
+9. **Export and reporting** — PDF match reports, scheduled summaries, 
+   analytics on vendor accuracy over time
+10. **Redis caching** — cache frequent match lookups to reduce MongoDB 
+    load for high-read scenarios
 
-API documentation is available via Swagger UI at `/api/docs` when the backend is running.
-
-### Key Endpoints
-
-- `POST /api/documents/upload` - Upload and parse documents
-- `GET /api/documents/:id` - Get document by ID
-- `GET /api/documents` - List documents with filters
-- `DELETE /api/documents/:id` - Delete document
-- `GET /api/match/:poNumber` - Get match result for PO
-- `GET /api/match` - List all match results
-- `GET /api/health` - Health check
-
-See `docs/matchiq.postman_collection.json` for a complete Postman collection.
+---
 
 ## Running Locally
 
 ### Prerequisites
 - Node.js 18+
-- MongoDB 4.4+
-- API key for Gemini or Groq
+- MongoDB 7.0+
+- Gemini API key (get one free at [aistudio.google.com](https://aistudio.google.com))
 
-### Backend Setup
+### Backend
 
 ```bash
 cd backend
 npm install
 cp .env.example .env
-# Edit .env with your API keys and MongoDB URI
+# Add your GEMINI_API_KEY and MONGODB_URI to .env
 npm run dev
+# Runs on http://localhost:3001
+# Swagger docs: http://localhost:3001/api/docs
 ```
 
-Backend will run on `http://localhost:3001`
-Swagger docs: `http://localhost:3001/api/docs`
-
-### Frontend Setup
+### Frontend
 
 ```bash
 cd frontend
 npm install
 npm run dev
+# Runs on http://localhost:3000
 ```
 
-Frontend will run on `http://localhost:3000`
+### Switching AI Provider
 
-### Sample Data
+```bash
+# Default — Gemini 1.5 Flash
+AI_PROVIDER=gemini
+GEMINI_API_KEY=your_key
 
-Sample parsed outputs are available in `sample-outputs/`:
-- `po-parsed.json` - Example PO structure
-- `grn-parsed.json` - Example GRN structure
-- `invoice-parsed.json` - Example Invoice structure
-- `match-result.json` - Example match result with partial match
+# Alternative — Groq llama-3.3-70b
+AI_PROVIDER=groq
+GROQ_API_KEY=your_key
+```
+
+---
+
+## API Reference
+
+Full documentation at `http://localhost:3001/api/docs` (Swagger UI).
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/documents/upload` | Upload and parse a PDF document |
+| GET | `/api/documents/:id` | Get parsed document by ID |
+| GET | `/api/documents` | List documents (filter by type, poNumber) |
+| DELETE | `/api/documents/:id` | Delete a document and re-trigger match |
+| GET | `/api/match/:poNumber` | Get three-way match result |
+| GET | `/api/match` | List all match results (paginated) |
+| GET | `/api/health` | Health check with active provider info |
+
+Import `docs/matchiq.postman_collection.json` into Postman and set the 
+`baseUrl` variable to `http://localhost:3001` to test all endpoints.
+
+---
+
+## Sample Outputs
+
+See `sample-outputs/` for example parsed JSON and match results:
+
+- `po-parsed.json` — Parsed Purchase Order with 39 line items
+- `grn-parsed.json` — Parsed GRN with received quantities
+- `invoice-parsed.json` — Parsed Invoice with billing details
+- `match-result.json` — Three-way match result with item-level status
+
+---
 
 ## Project Structure
-
-```
 matchiq/
+
 ├── backend/
+
 │   ├── src/
-│   │   ├── config/          # Configuration (env, db)
-│   │   ├── providers/       # AI provider abstraction
-│   │   ├── models/          # MongoDB/Mongoose models
-│   │   ├── services/        # Business logic (parse, match)
-│   │   ├── controllers/     # Request handlers
-│   │   ├── routes/          # API routes
-│   │   ├── middleware/      # Express middleware
-│   │   ├── utils/           # Utilities (pdf, prompts)
-│   │   └── app.ts          # Application entry point
-│   ├── uploads/            # Temporary file storage
-│   └── package.json
+
+│   │   ├── config/        # DB connection, env validation
+
+│   │   ├── providers/     # Gemini + Groq AI provider implementations
+
+│   │   ├── models/        # Mongoose schemas (PO, GRN, Invoice, MatchResult)
+
+│   │   ├── services/      # parseService.ts, matchService.ts
+
+│   │   ├── controllers/   # documentController.ts, matchController.ts
+
+│   │   ├── routes/        # documents.ts, match.ts
+
+│   │   ├── middleware/    # Multer upload, error handler
+
+│   │   ├── utils/         # prompts.ts, pdfExtractor.ts
+
+│   │   └── app.ts
+
+│   └── .env.example
+
 ├── frontend/
-│   ├── src/
-│   │   ├── components/      # Reusable components
-│   │   ├── pages/          # Page components
-│   │   ├── services/       # API client
-│   │   └── App.tsx        # App with routing
-│   └── package.json
+
+│   └── src/
+
+│       ├── components/
+
+│       ├── pages/         # Dashboard, Upload, Matches, Documents
+
+│       └── services/      # API client
+
 ├── docs/
+
 │   └── matchiq.postman_collection.json
-├── sample-outputs/         # Example JSON outputs
+
+├── sample-outputs/
+
+│   ├── po-parsed.json
+
+│   ├── grn-parsed.json
+
+│   ├── invoice-parsed.json
+
+│   └── match-result.json
+
 └── README.md
-```
-
-## License
-
-ISC
-
-## Support
-
-For issues and questions, please refer to the project documentation or create an issue in the repository.
+
